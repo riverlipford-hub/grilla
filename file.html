@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Scrap Ape Factory</title>
+<style>body{margin:0;background:#111;color:#fff;font-family:sans-serif}
+#info{position:fixed;top:10px;left:10px}</style>
+<script type="importmap">
+{"imports":{
+"three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+"three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="info">Scrap Ape Factory: put on your headset and press Enter VR</div>
+<script type="module">
+import * as THREE from 'three';
+import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+
+const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const UP = V(0,1,0);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.xr.setFoveation(1);
+document.body.append(renderer.domElement, VRButton.createButton(renderer));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x141022);
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.05, 80);
+const rig = new THREE.Group(), offset = new THREE.Group();
+offset.position.y = -0.45;            // crouched gorilla stance
+offset.add(camera); rig.add(offset); scene.add(rig);
+
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x443355, 1.6));
+function lamp(x,y,z,color,power=12){
+  const l = new THREE.PointLight(color, power, 18); l.position.set(x,y,z); scene.add(l);
+}
+lamp(-2.5,3,-1,0xff44cc); lamp(2.5,3,1,0x33ddff); lamp(-10,7,6,0xffaa33,40); lamp(10,7,-6,0x66ff88,40);
+
+// ---------- world building ----------
+const mats = {};
+const mat = c => mats[c] ??= new THREE.MeshStandardMaterial({color:c, roughness:0.6, metalness:0.25});
+const glow = c => new THREE.MeshBasicMaterial({color:c});
+const colliders = [];
+const cube = new THREE.BoxGeometry(1,1,1);
+
+function box(x,y,z,w,h,d,color,{solid=true,bounce=0,neon=false,parent=scene}={}){
+  const m = new THREE.Mesh(cube, neon ? glow(color) : mat(color));
+  m.position.set(x,y,z); m.scale.set(w,h,d); parent.add(m);
+  if (solid) colliders.push({box:new THREE.Box3().setFromCenterAndSize(V(x,y,z),V(w,h,d)), bounce});
+  return m;
+}
+
+function sign(text,x,y,z,ry,color,w=2,parent=scene){
+  const c = document.createElement('canvas'); c.width=1024; c.height=256;
+  const g = c.getContext('2d');
+  g.fillStyle='#10101a'; g.fillRect(0,0,1024,256);
+  g.strokeStyle=g.fillStyle=g.shadowColor=color; g.shadowBlur=30; g.lineWidth=12;
+  g.strokeRect(16,16,992,224);
+  g.font='bold 100px sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(text,512,132,940);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w,w/4), new THREE.MeshBasicMaterial({map:t}));
+  m.position.set(x,y,z); m.rotation.y=ry; parent.add(m);
+}
+
+// Factory hall
+const hub = new THREE.Group(); scene.add(hub);
+const H = {parent:hub}, N = {parent:hub,neon:true,solid:false};
+box(0,-0.5,0, 37,1,29, 0x555b66, H);
+box(0,5,-14.5, 37,11,1, 0x6b7280, H);  box(0,5,14.5, 37,11,1, 0x6b7280, H);
+box(-18.5,5,0, 1,11,29, 0x5f6673, H);  box(18.5,5,0, 1,11,29, 0x5f6673, H);
+for (let x=-15;x<=15;x+=6){
+  box(x,4,-13.6, 0.5,8,0.5, 0xd9a21b, H); box(x,4,13.6, 0.5,8,0.5, 0xd9a21b, H);
+  box(x,8.5,0, 0.25,0.25,28, 0x8a3d2b, H);
+  box(x,8.3,0, 0.15,0.08,8, 0xfff2b0, N);
+}
+// crates, catwalks, swing bars, pipes
+[[-8,5],[-9.2,5],[-8.6,6.2],[9,-6],[10.3,-6],[11,7],[-12,-8]].forEach(([x,z],i)=>
+  box(x,0.6,z, 1.2,1.2,1.2, i%2?0xb9772f:0x93591f, H));
+box(-8.6,1.8,5.3, 1.2,1.2,1.2, 0xd08a3a, H);
+box(0,3,-11, 24,0.3,2.5, 0x39424e, H); box(14,2,0, 3,0.3,14, 0x39424e, H);
+for (let x=-10;x<=10;x+=2) box(x,3.6,8, 0.12,0.12,3, 0xffcc00, H);
+for (const x of [-15,-5,5,15]) box(x,3,-13, 0.4,6,0.4, 0x2e8b7a, H);
+box(-13,0.1,2, 2,0.2,2, 0xff2fa0, {parent:hub,neon:true,bounce:9});
+
+// Cozy customization room (open roof, door faces +z)
+box(0,1.75,-3, 7.5,3.5,0.5, 0x7d8596, H);
+box(-3.5,1.75,0, 0.5,3.5,5.5, 0x747c8e, H);
+box(3.5,1.75,0, 0.5,3.5,5.5, 0x747c8e, H);
+box(-2.25,1.75,3, 2.5,3.5,0.5, 0x7d8596, H); box(2.25,1.75,3, 2.5,3.5,0.5, 0x7d8596, H);
+box(0,3.1,3, 2,0.8,0.5, 0x7d8596, H);
+box(0,0.01,0, 4,0.02,3, 0x7a2f5c, {parent:hub,solid:false});
+[[0x00ffff,-2.72],[0xff33cc,2.72]].forEach(([c,z])=>box(0,3.3,z, 6,0.07,0.05, c, N));
+[-3.22,3.22].forEach(x=>box(x,0.08,0, 0.05,0.07,5.4, 0xffdd33, N));
+for (let i=0;i<14;i++) box(-3+i*0.46,2.9,2.72, 0.09,0.09,0.05,
+  new THREE.Color().setHSL(i/14,1,0.6).getHex(), N);
+sign('SCRAP APE FACTORY', 0,3,-2.73, 0,'#ffcc33', 3);
+sign('FACTORY FLOOR', 0,3.1,2.73, Math.PI,'#66ff99', 1.8);
+sign('LOBBY  •  CLIMB ANYTHING', 0,6,-13.95, 0,'#33ddff', 12);
+sign('DANGER: HIGH BOUNCE', -13,2.5,3.2, 0,'#ff44aa', 3);
+
+// Mirror
+const mirror = new Reflector(new THREE.PlaneGeometry(4,2.4),
+  {textureWidth:768, textureHeight:512, color:0x999999});
+mirror.position.set(0,1.25,-2.74); hub.add(mirror);
+mirror.camera.layers.enable(3);       // only mirrors see your own head
+[-2.05,2.05].forEach(x=>box(x,1.25,-2.73, 0.08,2.5,0.03, 0x00ffff, N));
+box(0,2.49,-2.73, 4.18,0.08,0.03, 0x00ffff, N);
+
+// ---------- gorilla ----------
+const sphere = new THREE.SphereGeometry(1,20,14);
+const tube = new THREE.CylinderGeometry(1,1,1,10);
+const skin = mat(0x2b2422);
+function part(parent,m,x,y,z,sx,sy=sx,sz=sx,geo=sphere){
+  const p = new THREE.Mesh(geo,m); p.position.set(x,y,z); p.scale.set(sx,sy,sz);
+  parent.add(p); return p;
+}
+function gorilla(fur, local){
+  const body = new THREE.Group(), head = new THREE.Group();
+  part(body,fur, 0,0,0.07, 0.27,0.26,0.21);
+  part(body,skin, 0,0,-0.1, 0.17,0.17,0.05);
+  part(head,fur, 0,0.01,0.03, 0.17);
+  part(head,skin, 0,-0.06,-0.11, 0.11,0.075,0.08);
+  for (const s of [-1,1]){
+    part(head,glow(0xffffff), s*0.06,0.035,-0.135, 0.032);
+    part(head,glow(0x000000), s*0.06,0.035,-0.166, 0.015);
+    part(head,skin, s*0.17,0.03,0.03, 0.045);
+  }
+  if (local) head.traverse(o=>o.layers.set(3));
+  const arms = [-1,1].map(side=>({side,
+    up:part(scene,fur,0,0,0,0.07,1,0.07,tube), low:part(scene,fur,0,0,0,0.085,1,0.085,tube),
+    elbow:part(scene,fur,0,0,0,0.085), hand:part(scene,skin,0,0,0,0.09,0.075,0.11)}));
+  scene.add(body,head);
+  return {body,head,arms};
+}
+function bone(m,a,b){
+  const d = b.clone().sub(a), len = d.length();
+  m.position.copy(a).addScaledVector(d,0.5);
+  m.scale.y = len; m.quaternion.setFromUnitVectors(UP, d.normalize());
+}
+function pose(g, headPos, headQuat, hands){
+  const f = V(0,0,-1).applyQuaternion(headQuat);
+  g.head.position.copy(headPos); g.head.quaternion.copy(headQuat);
+  g.body.position.copy(headPos).y -= 0.38;
+  g.body.rotation.y = Math.atan2(-f.x,-f.z);
+  g.body.updateMatrixWorld();
+  g.arms.forEach((a,i)=>{
+    const s = g.body.localToWorld(V(a.side*0.24,0.08,0.06));
+    const h = hands[i], d = s.distanceTo(h);
+    const out = V(a.side,0.2,0.6).applyQuaternion(g.body.quaternion).normalize();
+    const e = s.clone().lerp(h,0.5).addScaledVector(out, Math.sqrt(Math.max(0,0.3-d*d/4)));
+    bone(a.up,s,e); bone(a.low,e,h);
+    a.elbow.position.copy(e); a.hand.position.copy(h);
+  });
+}
+
+// ---------- colors ----------
+const colors = [['RED',0xe52b2b],['BLUE',0x1f4fd8],['BABY BLUE',0x9fd8ff],['GREEN',0x2fb344],
+  ['PURPLE',0x8a3ffc],['PINK',0xff6fb5],['ORANGE',0xff8c1a],['YELLOW',0xffe135],
+  ['BLACK',0x17171a],['WHITE',0xf5f5f5],['RAINBOW',null]];
+let colorIndex = +(localStorage.getItem('apeColor') ?? 1);
+const myFur = new THREE.MeshStandardMaterial({roughness:0.9});
+function setColor(i){
+  colorIndex = i; localStorage.setItem('apeColor',i);
+  if (colors[i][1] !== null) myFur.color.setHex(colors[i][1]);
+}
+setColor(colorIndex);
+const me = gorilla(myFur, true);
+
+const buttons = colors.map(([name,hex],i)=>{
+  const z = 0.9 - (i%4)*0.6, y = 1.15 - Math.floor(i/4)*0.35;
+  const b = box(-3.22,y,z, 0.06,0.18,0.3, hex ?? 0xffffff, {parent:hub,solid:false,neon:true});
+  if (hex === null) b.name = 'rainbow';
+  sign(name, -3.24,y-0.14,z, Math.PI/2,'#ffffff', 0.45, hub);
+  return {pos:b.position, i, mesh:b};
+});
+sign('TOUCH A FUR COLOR', -3.23,1.6,0, Math.PI/2,'#ff66cc', 2.2, hub);
+
+// ---------- other maps and portals ----------
+const jungle = new THREE.Group(), neon = new THREE.Group(); scene.add(jungle,neon);
+const J = {parent:jungle}, C = {parent:neon};
+box(100,-0.5,0, 40,1,40, 0x2f7d32, J);
+for (let i=0;i<14;i++){
+  const a = i*2.4, r = 5+i, x = 100+Math.cos(a)*r, z = Math.sin(a)*r, h = 3+i%4;
+  box(x,h/2,z, 0.7,h,0.7, 0x6d4321, J);
+  box(x,h+0.3,z, 2.6,0.6,2.6, 0x46b83c, J);
+}
+box(-100,-0.5,0, 10,1,10, 0x282052, C);
+for (let i=1;i<14;i++){
+  const x = -100+Math.sin(i)*3, z = -3-i*2.6;
+  box(x,i*0.25,z, 1.8,0.3,1.8, new THREE.Color().setHSL(i/13,0.9,0.55).getHex(), C);
+  if (i%4===0) box(x,i*0.25+0.25,z, 0.9,0.2,0.9, 0xffffff, {parent:neon,neon:true,bounce:7});
+}
+
+const HOME = V(0,1.1,1);
+const portals = [];
+function portal(x,z,label,color,dest,parent){
+  box(x,0.02,z, 0.9,0.04,0.9, color, {parent,neon:true,solid:false});
+  sign(label, x,1.7,z, -Math.PI/2, '#'+color.toString(16).padStart(6,'0'), 1.2, parent);
+  portals.push({x,z,dest});
+}
+portal(2.7,-1.4,'JUNGLE',0x55ff55, V(100,1.1,0), hub);
+portal(2.7,1.4,'SKY NEON',0xff55ff, V(-100,1.1,0), hub);
+portal(103,0,'HOME',0xffdd33, HOME, jungle);
+portal(-97,0,'HOME',0xffdd33, HOME, neon);
+
+// ---------- lobby bots ----------
+const bots = [0xff6fb5,0x2fb344,0xff8c1a,0x8a3ffc].map((c,i)=>
+  ({g:gorilla(mat(c),false), x:[-9,7,0,-4][i], z:[-4,3,11,-8][i], p:i*1.7}));
+function animateBots(t, show){
+  for (const b of bots){
+    const a = t*0.5+b.p, hop = Math.abs(Math.sin(t*3+b.p));
+    const head = V(b.x+Math.cos(a)*2, 0.8+hop*0.25, b.z+Math.sin(a)*2);
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, Math.PI-a);
+    const hands = [-1,1].map(s=>V(s*0.4, 0, -0.3).applyQuaternion(q).add(head).setY(0.08+hop*0.1));
+    pose(b.g, head, q, hands);
+    for (const o of [b.g.head,b.g.body,...b.g.arms.flatMap(a=>[a.up,a.low,a.elbow,a.hand])]) o.visible=show;
+  }
+}
+
+// ---------- controllers ----------
+const hands = [0,1].map(i=>{
+  const grip = renderer.xr.getControllerGrip(i); offset.add(grip);
+  const h = {grip, pos:V(), n:V(), planted:false, reset:true, pad:null, side:i, prev:[]};
+  grip.addEventListener('connected', e=>{
+    h.pad = e.data.gamepad; h.side = e.data.handedness==='left'?0:1; h.reset=true; });
+  grip.addEventListener('disconnected', ()=>{ h.pad=null; h.planted=false; });
+  return h;
+});
+const pressed = (h,i)=>!!h.pad?.buttons[i]?.pressed;
+const tapped = (h,i)=>pressed(h,i) && !h.prev[i];
+function buzz(h,s=0.4){ h.pad?.hapticActuators?.[0]?.pulse(s,30); }
+
+// ---------- physics ----------
+const vel = V(), history = [];
+let wasPlanted = false;
+
+// pushes a sphere out of one box; returns the surface normal or null
+function resolve(p,r,b){
+  const q = b.clampPoint(p, V()), d = p.clone().sub(q), len = d.length();
+  if (len >= r) return null;
+  if (len > 1e-6){ d.divideScalar(len); p.copy(q).addScaledVector(d,r); return d; }
+  let best = Infinity, axis, sign_;
+  for (const k of ['x','y','z']){
+    if (p[k]-b.min[k] < best){ best=p[k]-b.min[k]; axis=k; sign_=-1; }
+    if (b.max[k]-p[k] < best){ best=b.max[k]-p[k]; axis=k; sign_=1; }
+  }
+  p[axis] = (sign_>0 ? b.max[axis] : b.min[axis]) + sign_*r;
+  const n = V(); n[axis]=sign_; return n;
+}
+function sweep(from,to,r){
+  const steps = Math.max(1, Math.ceil(from.distanceTo(to)/0.04));
+  const step = to.clone().sub(from).divideScalar(steps), p = from.clone();
+  for (let i=0;i<steps;i++){
+    p.add(step);
+    for (const c of colliders){
+      const n = resolve(p,r,c.box);
+      if (n) return {p,n,c};
+    }
+  }
+  return {p};
+}
+const headPos = () => camera.getWorldPosition(V());
+function handTarget(h){
+  const anchor = headPos(); anchor.y -= 0.25;
+  const d = h.grip.getWorldPosition(V()).sub(anchor).multiplyScalar(1.45).clampLength(0,1.4);
+  return anchor.add(d);
+}
+function launchPad(power){
+  vel.y = power; wasPlanted = false;
+  hands.forEach(h=>{ h.planted=false; buzz(h,1); });
+}
+function teleport(dest){
+  rig.position.add(dest.clone().sub(headPos()));
+  vel.set(0,0,0); history.length=0; wasPlanted=false;
+  hands.forEach(h=>{ h.planted=false; h.reset=true; });
+  rig.updateMatrixWorld(true);
+}
+
+function physics(dt){
+  const start = rig.position.clone();
+  if (wasPlanted) vel.set(0,0,0);
+  vel.y -= 9.8*dt;
+  rig.position.addScaledVector(vel,dt);
+  rig.updateMatrixWorld(true);
+
+  const push = V(); let count = 0, bounce = 0;
+  for (const h of hands){
+    if (!h.pad) continue;
+    const target = handTarget(h);
+    if (h.reset || h.pos.distanceTo(target)>1.8){ h.pos.copy(target); h.reset=false; h.planted=false; }
+    const gripping = pressed(h,1);
+    if (h.planted && !gripping &&
+        (target.clone().sub(h.pos).dot(h.n)>0.015 || h.pos.distanceTo(target)>0.8)) h.planted=false;
+    if (!h.planted){
+      const hit = sweep(h.pos,target,0.07);
+      h.pos.copy(hit.p);
+      if (hit.n){
+        if (hit.c.bounce) bounce = hit.c.bounce;
+        else { h.planted=true; h.n.copy(hit.n); buzz(h); }
+      }
+    }
+    if (h.planted){ push.add(h.pos.clone().sub(target)); count++; }
+  }
+  if (count){ rig.position.addScaledVector(push,1/count); rig.updateMatrixWorld(true); }
+
+  // body and head collision
+  for (const [drop,r] of [[0.35,0.25],[0,0.17]]){
+    const p = headPos(); p.y -= drop;
+    for (const c of colliders){
+      const before = p.clone(), n = resolve(p,r,c.box);
+      if (!n) continue;
+      rig.position.add(p.clone().sub(before));
+      if (c.bounce) bounce = c.bounce;
+      const into = vel.dot(n); if (into<0) vel.addScaledVector(n,-into);
+      if (n.y>0.7){ const f = Math.exp(-6*dt); vel.x*=f; vel.z*=f; }
+    }
+  }
+  rig.updateMatrixWorld(true);
+
+  history.push(rig.position.clone().sub(start).divideScalar(dt));
+  if (history.length>6) history.shift();
+  const planted = count>0;
+  if (wasPlanted && !planted){
+    vel.set(0,0,0); history.forEach(v=>vel.add(v));
+    vel.divideScalar(history.length).multiplyScalar(1.25).clampLength(0,8);
+  }
+  wasPlanted = planted;
+  if (bounce) launchPad(bounce);
+}
+
+// ---------- main loop ----------
+const clock = new THREE.Clock();
+let time = 0, frames = 0, turned = false, cooldown = 0;
+renderer.setAnimationLoop(()=>{
+  const dt = Math.min(clock.getDelta(), 1/45); time += dt; cooldown -= dt;
+
+  if (renderer.xr.isPresenting){
+    if (++frames === 10) teleport(HOME);
+    if (frames > 10){
+      // two substeps for stable contact
+      physics(dt/2); physics(dt/2);
+
+      for (const h of hands){
+        if (!h.pad) continue;
+        if (tapped(h,4)) setColor((colorIndex+1)%colors.length);   // A or X
+        if (tapped(h,5)) teleport(HOME);                           // B or Y
+        if (h.side===1){
+          const x = h.pad.axes[2] || 0;
+          if (Math.abs(x)>0.7 && !turned){
+            const a = -Math.sign(x)*Math.PI/4, p = headPos();
+            rig.position.sub(p).applyAxisAngle(UP,a).add(p); rig.rotation.y += a;
+            rig.updateMatrixWorld(true);
+            hands.forEach(o=>{o.reset=true; o.planted=false;});
+            history.length=0; vel.applyAxisAngle(UP,a); wasPlanted=false; turned=true;
+          }
+          if (Math.abs(x)<0.3) turned=false;
+        }
+        h.prev = h.pad.buttons.map(b=>b.pressed);
+        for (const b of buttons)
+          if (cooldown<0 && h.pos.distanceTo(b.pos)<0.17){ setColor(b.i); buzz(h,1); cooldown=0.5; }
+      }
+      const p = headPos();
+      const gate = portals.find(g=>p.y<2 && Math.hypot(p.x-g.x,p.z-g.z)<0.45);
+      if (gate) teleport(gate.dest);
+      if (p.y < -10) teleport(HOME);
+    }
+  }
+
+  if (colors[colorIndex][1] === null) myFur.color.setHSL((time*0.15)%1, 0.9, 0.55);
+  buttons.find(b=>b.mesh.name==='rainbow').mesh.material.color.setHSL((time*0.3)%1,1,0.6);
+
+  const p = headPos(), q = camera.getWorldQuaternion(new THREE.Quaternion());
+  const shown = [0,1].map(side=>{
+    const h = hands.find(o=>o.side===side && o.pad);
+    return h ? h.pos : V(side?0.4:-0.4,-0.6,-0.2).applyQuaternion(q).add(p);
+  });
+  pose(me, p, q, shown);
+
+  hub.visible = Math.abs(p.x)<50;
+  jungle.visible = p.x>50; neon.visible = p.x<-50;
+  animateBots(time, hub.visible);
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
